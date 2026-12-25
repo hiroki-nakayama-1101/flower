@@ -56,29 +56,36 @@ void main() {
   float phase=seed*91.;
   float t=uTime*(1.33+.72*seed)+phase;
   float hover=.5+.5*sin(t*.73+phase);
-  float orbit=.11+.31*hover;
-  vec2 dir=vec2(cos(t),sin(t));
+  float orbit=.062+.31*hover+.04*sin(2.6*t+phase);
+  float heading=t+.29*sin(1.37*t+phase);
+  vec2 dir=vec2(cos(heading),sin(heading));
   vec3 p=aAnchor.xyz;
   p.xz+=breeze(p.xz)*(.51*aFlight.y)+orbit*dir;
-  p.y+=.135+.25*hover+.074*sin(t*2.5)+.02*sin(9.*uTime+phase);
+  p.y+=.094+.285*hover+.045*sin(t*2.5)+.014*sin(9.*uTime+phase);
   float dist=distance(cameraPosition,p);
   float age=(uTime-aAnchor.w)/uSeconds;
-  float scale=(.065+.017*seed)*smoothstep(0.,.36,age)
+  float scale=(.049+.014*seed)*smoothstep(0.,.36,age)
               *smoothstep(.23,.64,dist)*(1.-smoothstep(10.,13.,dist));
   vec3 local=position;
-  float flap=.49+.86*sin(uTime*(34.+seed*9.)+phase+.16*position.z);
+  // Alternate wing beats and short glides. The outer edge lags the thorax.
+  float glide=smoothstep(.68,.98,sin(t*1.74+phase))*hover;
+  float stroke=uTime*(37.+seed*9.)+phase+.61*sin(3.1*t);
+  float flap=mix(.52+.86*sin(stroke+.23*position.z-.32*abs(position.x)),.21,glide);
   if(aMark.z>.5) {
-    local.y+=abs(local.x)*sin(flap);
+    local.y+=abs(local.x)*sin(flap)+.046*sin(3.14*aMark.y);
     local.x*=cos(flap);
   }
-  float bank=.18+.34*sin(t*1.68);
+  float bank=.15+.31*sin(t*1.68);
   local.xy=mat2(cos(bank),sin(bank),-sin(bank),cos(bank))*local.xy;
   local.y+=.16*local.z;
   local.xz=mat2(dir,vec2(-dir.y,dir.x))*local.xz;
   p+=local*scale;
   vMark=aMark;
-  vLight=.74+.18*cos(flap)+.14*lightAt(p.xz);
-  vTint=seed<.34 ? vec3(.026,.66,1.) : (seed<.68 ? vec3(1.,.455,.034) : vec3(1.,.91,.38));
+  vec3 wingNormal=vec3(-sin(flap)*sign(position.x),cos(flap),0.);
+  wingNormal.xy=mat2(cos(bank),sin(bank),-sin(bank),cos(bank))*wingNormal.xy;
+  wingNormal.xz=mat2(dir,vec2(-dir.y,dir.x))*wingNormal.xz;
+  vLight=.59+(.27+.27*abs(dot(wingNormal,uSun)))*lightAt(p.xz);
+  vTint=seed<.34 ? vec3(.092,.55,.856) : (seed<.68 ? vec3(1.,.524,.115) : vec3(.993,.889,.485));
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }
 `;
@@ -88,18 +95,21 @@ varying vec3 vMark;
 varying vec3 vTint;
 varying float vLight;
 void main(){
-  vec3 ink=vec3(.065,.046,.084);
-  vec3 col=ink;
+  vec3 ink=vec3(.112,.076,.067);
+  vec3 col=ink*(.88+.48*abs(sin(vMark.y*28.)));
   if(vMark.z>.5) {
     float u=vMark.x, r=vMark.y;
-    float vein=abs(fract(u*8.+.15*sin(6.*r))-.5);
+    float cells=u*8.+.115*sin(5.*r+u);
+    float vein=abs(fract(cells)-.5);
+    float line=max(.026,fwidth(cells)*.58);
     float border=.81+.055*sin(19.*u);
     col=mix(ink,vTint,smoothstep(.05,.58,r));
-    col+=vec3(.08,.18,.16)*smoothstep(.51,.76,r);
-    col=mix(col,ink,.83*(1.-smoothstep(.008,.047,vein)));
+    col+=vec3(.049,.129,.062)*smoothstep(.51,.76,r);
+    col=mix(col,ink,(1.-smoothstep(.0,.031+line,vein))*.021/line);
     col=mix(col,ink,smoothstep(border-.07,border,r));
-    float spot=length(vec2((fract(u*8.)-.5)*.25,r-.90));
-    col=mix(col,vec3(1.,.982,.86),1.-smoothstep(.022,.042,spot));
+    float spot=length(vec2((fract(cells)-.5)*.25,r-.904+.016*sin(cells*4.)));
+    col=mix(col,vec3(.914,.862,.701),1.-smoothstep(.019,.041,spot));
+    col*=.879+.24*field(vMark.xy*vec2(159.,105.));
   }
   gl_FragColor=vec4(col*vLight,1.);
 }

@@ -126,26 +126,37 @@ float value(vec2 p) {
   vec2 i = floor(p), t = fract(p);
   return field(i+t*t*(3.-2.*t)+.5);
 }
+// The same patches of fresh and sun-dried grass continue through every LOD.
+float meadowDryness(vec2 p) {
+  return .56*field(p*.13+2.)+.27*field(p*.44)+.17*field(p*1.47);
+}
+vec3 fieldGrass(float dry) {
+  return mix(vec3(.123,.328,.181),vec3(.688,.662,.289),smoothstep(.12,.96,dry));
+}
 float lightAt(vec2 p) {
-  float c = field(p*.044 + vec2(7.,4.3) - uTime*.0015);
+  vec2 drift = p-vec2(.58,.16)*uTime;
+  float c = value(drift*.044 + vec2(6.5,3.8));
   float s = texture2D(uShadow, p/384.+.5).r;
-  float swath = field(p*vec2(.16,.42)-uTime*.008);
-  return (1.04-.43*smoothstep(.43,.99,c))*(1.-s*.59)*(.90+.16*swath);
+  float swath = field(drift*vec2(.12,.34));
+  return (1.075-.39*smoothstep(.39,.95,c+.16*(swath-.5)))*(1.-s*.55)*(.92+.12*swath);
 }
 vec2 breeze(vec2 p) {
-  float a = sin(dot(p,vec2(.74,.38))-uTime*1.65);
-  float b = sin(dot(p,vec2(1.9,-.82))-uTime*2.1 + a);
-  float wave = sin(dot(p,vec2(.34,.47))-uTime*1.32+b*.31);
-  return vec2(.12+.077*a+.045*b+.084*wave, .035*b+.062*wave);
+  // Broad travelling gusts modulate the faster, local flutter of the leaves.
+  vec2 q = p-vec2(1.55,.43)*uTime;
+  float gust = value(q*.22);
+  float a = sin(dot(q,vec2(.74,.38))+gust*3.);
+  float b = sin(dot(q,vec2(1.9,-.82))+a+.65*sin(uTime*1.7));
+  return vec2(.039+.19*gust+.074*a+.042*b,.034*b+.056*a)*(.45+.99*gust);
 }
 vec3 mist(vec3 col, vec3 p) {
   vec3 ray = p - cameraPosition;
-  float d = length(ray);
-  float back = max(dot(ray/d,uSun),0.);
-  vec3 air = mix(vec3(.655,.789,.865), vec3(1.,.931,.77), back*back*back);
-  float haze = 1.-exp(-max(d-4.,0.)*.0051);
-  vec3 sunlit = vec3(1.,.795,.47)*pow(back,9.)*(.12+min(.22,d*.002));
-  return mix(col, air, haze)+sunlit;
+  float d = max(.001,length(ray));
+  float back = clamp(dot(ray/d,uSun),0.,1.);
+  float glow = pow(back,7.);
+  vec3 air = mix(vec3(.606,.755,.85),vec3(1.,.899,.71),glow);
+  float haze = 1.-exp(-max(d-3.,0.)*.0058+max(0.,d-132.)*.00331);
+  vec3 sunlit = vec3(1.,.765,.403)*glow*glow*(.039+min(.14,d*.0027));
+  return mix(col,air,haze)+sunlit;
 }
 `;
 export function shader(vertex, fragment, options = {}) {

@@ -31,12 +31,16 @@ async function openPage(touch=false) {
   page.on('console',msg=>{
     if(msg.type()==='error') errors.push(msg.location().url+' '+msg.text());
   });
-  // Count footfalls separately from chirps and meter the output while stationary.
+  // Footfalls are mono before panning. Water has a separate arrival time per ear.
   await page.addInitScript(()=>{
-    const probe=window.probe={loops:0,steps:0,chirps:[],peak:0};
+    const probe=window.probe={loops:0,steps:0,drops:[],chirps:[],peak:0};
     const start=AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start=function(...args){
       if(this.loop) probe.loops++;
+      else if(this.buffer?.numberOfChannels===2) {
+        const energy=ch=>this.buffer.getChannelData(ch).reduce((sum,v)=>sum+v*v,0);
+        probe.drops.push([energy(0),energy(1)]);
+      }
       else probe.steps++;
       return start.apply(this,args);
     };
@@ -118,6 +122,7 @@ async function desktop() {
   assert.ok(peak<=.0081,'bird calls stay quiet');
   console.log('Bird calls', {chirps:chirps.length,peak,loops});
   assert.equal(await p.evaluate(()=>probe.steps),0,'looking around must be silent underfoot');
+  assert.equal(await p.evaluate(()=>probe.drops.length),0,'pond is out of earshot at the start');
   await drag(-48,285);
   await p.waitForFunction(()=>frame.pitch<-.32);
   await capture(p,'pond');
@@ -133,6 +138,10 @@ async function desktop() {
   const steps=await p.evaluate(()=>probe.steps);
   assert.ok(steps>=11 && steps<=14,'footfalls follow distance');
   await p.waitForFunction(t=>window.frame.time>=t,stopped.time+BLOOM_SECONDS);
+  await p.waitForFunction(()=>probe.drops.length>0);
+  const drops=await p.evaluate(()=>probe.drops);
+  assert.ok(drops.every(([left,right])=>left>right && right>0),'pond is audible to the left of the path');
+  console.log('Pond splashes',drops.length);
   assert.equal((await frame()).z,stopped.z);
   assert.equal(await p.evaluate(()=>probe.steps),steps);
   await p.keyboard.press('m');
@@ -147,6 +156,11 @@ async function desktop() {
   await drag(-822,-145);
   await drag(-822,0);
   await p.waitForFunction(()=>Math.abs(frame.yaw)<.01);
+  await drag(-612,119);
+  await p.waitForFunction(()=>frame.yaw>1.16 && frame.pitch<-.39);
+  await capture(p,'shore');
+  await drag(612,-119);
+  await p.waitForFunction(()=>Math.abs(frame.yaw)<.01);
   await p.mouse.move(530,360);
   await p.mouse.down();
   await p.mouse.move(1120,450,{steps:6});
@@ -155,7 +169,8 @@ async function desktop() {
   await p.mouse.wheel(0,-120);
   await p.waitForFunction(()=>window.frame.fov<66);
   await p.keyboard.press('c');
-  await p.waitForFunction(y=>window.frame.y<y-.45,stopped.y);
+  await p.waitForFunction(y=>window.frame.y<y-.65,stopped.y);
+  await capture(p,'crouch');
   await p.keyboard.press('h');
   assert.ok(await p.locator('body.clean').count());
   await p.keyboard.press('h');

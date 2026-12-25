@@ -7,17 +7,17 @@ import {Trail, bloomAt, BLOOM_SECONDS, REACH} from '../src/flowers.js';
 import {ground, POND, pondRadius, shoreStep} from '../src/world.js';
 import {start} from '../server.mjs';
 
-test('only roots within 1.5 metres bloom, reaching full size in six seconds',()=>{
+test('only roots within 4 metres bloom, reaching full size in twenty seconds',()=>{
   const trail = new Trail();
   assert.ok(trail.update(0,0,0));
   const start = [...trail.nearby()];
   assert.ok(start.length>15);
-  assert.equal(REACH,1.5);
-  assert.ok(start.some(({root:[,,z]})=>z < -1));
+  assert.equal(REACH,4);
+  assert.ok(start.some(({root:[,,z]})=>z < -REACH+.5));
   assert.ok(start.every(({root:[x,,z,t]})=>Math.hypot(x,z)<=REACH && bloomAt(-t)===1));
   assert.equal(trail.update(0,0,1),false);
-  assert.equal(BLOOM_SECONDS,6);
-  assert.deepEqual([-1,0,1.5,3,6,10].map(bloomAt),[0,0,.25,.5,1,1]);
+  assert.equal(BLOOM_SECONDS,20);
+  assert.deepEqual([-1,0,5,10,15,20,25].map(bloomAt),[0,0,.25,.5,.75,1,1]);
 
   const fresh=[];
   for(let j=1;j<=100;j++){
@@ -59,7 +59,14 @@ test('distant flowers are unloaded and reconstructed with their first opening ti
   const original = [...trail.nearby()];
   for(let j=1;j<=260;j++) trail.update(0,-j,j+1);
   assert.ok(trail.patches.size>450);
-  assert.ok(trail.active.size<100);
+  // The straight trail widens with REACH, but old cells must still drop out.
+  const radius=Math.ceil(REACH);
+  for(const key of trail.active.keys()) {
+    const [x,z]=key.split(',').map(Number);
+    const behind=z+260;
+    assert.ok(Math.abs(x)<=radius && behind>=-radius && behind<=17);
+    if(behind>radius) assert.ok(trail.patches.has(key));
+  }
   for(const f of trail.nearby()) {
     const [x,y,z,t] = f.root;
     assert.ok(t>0);
@@ -97,8 +104,12 @@ test('butterflies start alone, stay spaced apart and never exceed three on a lon
 test('pond bed stays below water, with dry roots and walkable banks all around it',()=>{
   const trail=new Trail();
   assert.ok(ground(POND.x,POND.z)<POND.water);
-  trail.update(POND.x,POND.z,0);
-  assert.equal([...trail.nearby()].length,0);
+  const [bx,bz]=shoreStep(POND.x,POND.z+POND.rz);
+  trail.update(bx,bz,0);
+  const bank=[...trail.nearby()];
+  assert.ok(bank.length>0);
+  assert.ok(bank.every(({root:[x,y,z]})=>Math.hypot(x-bx,z-bz)<=REACH
+    && pondRadius(x,z)>1.035 && y>POND.water));
   for(let j=0;j<64;j++){
     const a=j*Math.PI/32;
     const dx=Math.cos(a)*.32, dz=Math.sin(a)*.32;

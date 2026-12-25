@@ -1,7 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.js';
 import {shared} from './world.js';
 import {landscape} from './landscape.js';
-import {pond} from './pond.js';
+import {pond,waterDrops} from './pond.js';
 import {trees} from './trees.js';
 import {meadow} from './meadow.js';
 import {flowers} from './flowers.js';
@@ -21,6 +21,7 @@ function start(){
   landscape(scene);
   trees(scene);
   const reflect = pond(scene);
+  const drops = waterDrops();
   const density = meadow(scene,small);
   const bloom = flowers(scene);
   let ratio=1;
@@ -46,10 +47,12 @@ function start(){
     last=now;
     time+=dt;
     shared.uTime.value=time;
-    const walked=move(Math.min(dt,.25));
-    sound.update(walked);
+    const stepTime=Math.min(dt,.25);
+    const walked=move(stepTime);
+    const drop=drops(time);
+    sound.update(walked,camera,stepTime,drop);
     bloom(camera.position.x,camera.position.z,time);
-    reflect(renderer,camera,time);
+    reflect(renderer,camera,time,drop);
     renderer.render(scene,camera);
     if(!frames) status.hidden=true;
     if(frames===8)sampleTime=now;
