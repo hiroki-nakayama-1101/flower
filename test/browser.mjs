@@ -2,6 +2,7 @@ import {once} from 'node:events';
 import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {start} from '../server.mjs';
+import {BLOOM_SECONDS} from '../src/flowers.js';
 import {launch} from './launch.mjs';
 
 await mkdir('test-output',{recursive:true});
@@ -26,8 +27,44 @@ async function openPage(touch=false) {
     return route.continue();
   });
   page.on('pageerror',err=>errors.push(err.message));
+  page.on('requestfailed',req=>errors.push(req.url()+' '+req.failure()?.errorText));
   page.on('console',msg=>{
-    if(msg.type()==='error') errors.push(msg.text());
+    if(msg.type()==='error') errors.push(msg.location().url+' '+msg.text());
+  });
+  // Count footfalls separately from chirps and meter the output while stationary.
+  await page.addInitScript(()=>{
+    const probe=window.probe={loops:0,steps:0,chirps:[],peak:0};
+    const start=AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start=function(...args){
+      if(this.loop) probe.loops++;
+      else probe.steps++;
+      return start.apply(this,args);
+    };
+    const chirp=OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start=function(at){
+      probe.chirps.push(at);
+      return chirp.call(this,at);
+    };
+    const connect=AudioNode.prototype.connect;
+    AudioNode.prototype.connect=function(dest,...args){
+      if(dest===this.context.destination){
+        if(!probe.ctx){
+          probe.ctx=this.context;
+          probe.meter=this.context.createAnalyser();
+          probe.meter.fftSize=32768;
+        }
+        connect.call(this,probe.meter);
+      }
+      return connect.call(this,dest,...args);
+    };
+    probe.level=()=>{
+      const samples=new Float32Array(probe.meter.fftSize);
+      probe.meter.getFloatTimeDomainData(samples);
+      let level=0;
+      for(const sample of samples) level=Math.max(level,Math.abs(sample));
+      probe.peak=Math.max(probe.peak,level);
+      return level;
+    };
   });
   await page.goto(base);
   await page.locator('#status').waitFor({state:'hidden',timeout:20000});
@@ -59,22 +96,64 @@ async function desktop() {
   const t=(await frame()).time;
   await p.waitForFunction(t=>window.frame.time>t+.4,t);
   assert.notDeepEqual(first,await p.screenshot({type:'jpeg',quality:94}),'wind changes stationary scene');
+  assert.equal(await p.evaluate(()=>Boolean(probe.ctx)),false,'wait for interaction before sound');
+  async function drag(dx,dy) {
+    const x=720-dx/2, y=450-dy/2;
+    await p.mouse.move(x,y);
+    await p.mouse.down();
+    await p.mouse.move(x+dx,y+dy,{steps:4});
+    await p.mouse.up();
+  }
+  await drag(-205,-200);
+  await p.waitForFunction(()=>frame.yaw>.38 && frame.pitch>.19);
+  await capture(p,'sun');
+  await p.waitForFunction(()=>{
+    if(probe.ctx?.state!=='running' || !probe.chirps.length) return false;
+    const level=probe.level();
+    return probe.peak>.001 && probe.ctx.currentTime>probe.chirps.at(-1)+1 && level===0;
+  });
+  const {loops,chirps,peak}=await p.evaluate(()=>({loops:probe.loops,chirps:probe.chirps,peak:probe.peak}));
+  assert.equal(loops,0,'no continuous wind or grass noise');
+  assert.ok(chirps.length>=1 && chirps.length<=3);
+  assert.ok(peak<=.0081,'bird calls stay quiet');
+  console.log('Bird calls', {chirps:chirps.length,peak,loops});
+  assert.equal(await p.evaluate(()=>probe.steps),0,'looking around must be silent underfoot');
+  await drag(-48,285);
+  await p.waitForFunction(()=>frame.pitch<-.32);
+  await capture(p,'pond');
+  await drag(253,-85);
+  await p.waitForFunction(()=>Math.abs(frame.yaw)<.0001);
   await p.keyboard.down('w');
+  await p.waitForFunction(()=>window.frame.z<-5);
+  await capture(p,'walking');
   await p.waitForFunction(()=>window.frame.z<-8);
   await p.keyboard.up('w');
   const stopped=await frame();
   assert.ok(Math.abs(stopped.x)<.01);
-  await capture(p,'walking');
-  await p.waitForFunction(t=>window.frame.time>t+5.1,stopped.time);
+  const steps=await p.evaluate(()=>probe.steps);
+  assert.ok(steps>=11 && steps<=14,'footfalls follow distance');
+  await p.waitForFunction(t=>window.frame.time>=t,stopped.time+BLOOM_SECONDS);
   assert.equal((await frame()).z,stopped.z);
+  assert.equal(await p.evaluate(()=>probe.steps),steps);
+  await p.keyboard.press('m');
+  await p.waitForFunction(()=>probe.ctx.state==='suspended');
+  assert.equal(await p.locator('#sound').getAttribute('aria-pressed'),'true');
+  await p.locator('#sound').click();
+  await p.waitForFunction(()=>probe.ctx.state==='running');
+  await drag(822,145);
+  await drag(822,0);
+  await p.waitForFunction(()=>frame.yaw<-3.12);
   await capture(p,'bloom');
+  await drag(-822,-145);
+  await drag(-822,0);
+  await p.waitForFunction(()=>Math.abs(frame.yaw)<.01);
   await p.mouse.move(530,360);
   await p.mouse.down();
   await p.mouse.move(1120,450,{steps:6});
   await p.mouse.up();
   await p.waitForFunction(()=>window.frame.yaw<-.9 && window.frame.pitch<-.33);
   await p.mouse.wheel(0,-120);
-  await p.waitForFunction(()=>window.frame.fov<60);
+  await p.waitForFunction(()=>window.frame.fov<66);
   await p.keyboard.press('c');
   await p.waitForFunction(y=>window.frame.y<y-.45,stopped.y);
   await p.keyboard.press('h');
@@ -97,8 +176,11 @@ async function desktop() {
     await p.locator('#full').click();
     await p.waitForFunction(()=>!document.fullscreenElement);
   }
+  await p.waitForFunction(n=>probe.chirps.length>n,chirps.length);
+  const gap=await p.evaluate(n=>probe.chirps[n]-probe.chirps[0],chirps.length);
+  assert.ok(gap>=9 && gap<18,'allow one frame of scheduling delay between bird calls');
   await p.close();
-  console.log('Desktop walking, wind, camera, controls and offline rendering passed');
+  console.log('Desktop walking, birds, footsteps, mute, camera, controls and offline rendering passed');
 }
 
 async function mobile(){
@@ -115,10 +197,13 @@ async function mobile(){
   await touch('touchMove',[move,{id:1,x:189,y:442}]);
   await p.waitForFunction(()=>window.frame.yaw>.24);
   await touch('touchEnd',[]);
+  await p.waitForFunction(()=>probe.ctx?.state==='running' && probe.steps>0);
   await p.waitForTimeout(250);
   const x=await p.evaluate(()=>window.frame.x);
   await p.waitForTimeout(250);
   assert.equal(await p.evaluate(()=>window.frame.x),x);
+  await p.locator('#sound').tap();
+  await p.waitForFunction(()=>probe.ctx.state==='suspended');
   await p.locator('#help').tap();
   assert.ok(await p.locator('#guide').isVisible());
   await p.locator('#close').tap();

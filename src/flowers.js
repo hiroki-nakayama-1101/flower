@@ -1,8 +1,10 @@
 import * as THREE from '../node_modules/three/build/three.module.js';
-import {random, TAU, hash, ground, mesh, shader, attribute, clamp, shared} from './world.js';
+import {butterflies} from './butterflies.js';
+import {random, TAU, hash, ground, pondRadius, mesh, shader, attribute, clamp, shared} from './world.js';
 
-export const BLOOM_SECONDS = 5;
-const REACH = 7.6;
+export const BLOOM_SECONDS = 6;
+export const REACH = 1.5;
+const REACH_CELLS = Math.ceil(REACH);
 const VISIBLE = 17;
 const varieties = [
   // number of petals, width, radius, base height, pigment in display RGB
@@ -13,91 +15,151 @@ const varieties = [
   [10,.30, .077, .60, [.29,.45,1]],       // cornflower
   [8, .40, .096, .79, [1,.665,.817]],     // pale cosmos
   [9, .34, .074, .68, [.685,.346,1]],     // violet
-  [6, .61, .068, .50, [1,.842,.064]]      // buttercup
+  [6, .61, .068, .50, [1,.842,.064]],     // buttercup
+  [5, .74, .164, 1.08, [1,.065,.18]],     // scarlet hibiscus
+  [5, .76, .159, 1.05, [1,.49,.075]],     // sunset hibiscus
+  [5, .41, .132, .99,  [1,.994,.93]],     // white plumeria
+  [5, .44, .138, 1.03, [1,.295,.57]],     // rose plumeria
+  [5, .47, .147, 1.06, [.73,.19,.90]]     // moth orchid
 ];
-const palette = [0,0,1,1,2,2,3,3,3,4,4,5,6,7];
+const palette = [0,1,2,3,4,5,6,7,8,8,8,9,9,9,10,10,10,11,11,11,12,12,12];
 
 export function bloomAt(age) {
   return clamp(age/BLOOM_SECONDS,0,1);
 }
 
-// Keep a sparse record of visited patches. Re-entering a patch restores the same flowers.
+// Recreate each square metre from its seed. A crossing only activates individual
+// roots in the disk, so revisiting the other side of a cell can reveal new buds.
+function seedlings(i,j,times) {
+  const rand = random(Math.floor(hash(i*7907+j)*4294967296)^488);
+  const flowers = [];
+  for(let k=0;k<9;k++) {
+    const x = i+(k%3+.1+.8*rand())/3, z = j+(Math.floor(k/3)+.1+.8*rand())/3;
+    const type = palette[Math.floor(rand()*palette.length)];
+    const h = varieties[type][3]*(.8+.36*rand());
+    const r = varieties[type][2]*(.77+.39*rand());
+    const shape = [h,r,rand()*TAU,rand()];
+    if(pondRadius(x,z)>1.035) flowers.push({k,type,root:[x,ground(x,z)-.025,z,times?.[k]],shape});
+  }
+  return flowers;
+}
+
 export class Trail {
-  patches = new Map();  // Only first-visit times persist beyond the visible radius.
-  closePatches = new Map();
+  patches = new Map(); // Only first-visit times persist beyond the visible radius.
   active = new Map();
   last = {x:Infinity,z:Infinity};
+
   update(x,z,time) {
-    if(Math.hypot(x-this.last.x,z-this.last.z)<.16) return false;
-    this.last = {x,z};
-    const opening = this.patches.size === 0;
-    const next = new Map();
-    // The outer plants start early enough to open before the walker passes them.
-    // A second, tighter band responds to the first few steps as well.
-    const addClose = (key,i,j,group) => {
-      const near = Math.hypot(i+.5-x,j+.5-z);
-      if(!this.closePatches.has(key)) {
-        if(opening || near>3.65) return;
-        this.closePatches.set(key,time);
+    if(x===this.last.x && z===this.last.z) return false;
+    const cx=Math.floor(x), cz=Math.floor(z);
+    const opening = this.last.x===Infinity;
+    let changed = false;
+    // Load and retire distant cells only when crossing a cell boundary.
+    if(cx!==Math.floor(this.last.x) || cz!==Math.floor(this.last.z)) {
+      const next=new Map();
+      for(let i=cx-VISIBLE;i<=cx+VISIBLE;i++) {
+        for(let j=cz-VISIBLE;j<=cz+VISIBLE;j++) {
+          const key=i+','+j;
+          const times=this.patches.get(key);
+          if(!times && (Math.abs(i-cx)>REACH_CELLS || Math.abs(j-cz)>REACH_CELLS)) continue;
+          next.set(key,this.active.get(key) ?? seedlings(i,j,times));
+        }
       }
-      if(group.close) return;
-      const born=this.closePatches.get(key);
-      const rand=random(Math.floor(hash(i*1777+j+9784)*4294967296));
-      const count=1+Math.floor(rand()*3);
-      for(let k=0;k<count;k++){
-        const type=palette[Math.floor(rand()*palette.length)];
-        const px=i+rand(), pz=j+rand();
-        const h=varieties[type][3]*(.8+.28*rand());
-        const r=varieties[type][2]*(.67+.34*rand());
-        group.flowers.push({type,root:[px,ground(px,pz)-.025,pz,born],shape:[h,r,rand()*TAU,rand()]});
-      }
-      group.close=true;
-    };
-    for (let i=Math.floor(x-VISIBLE); i<=x+VISIBLE; i++) {
-      for(let j=Math.floor(z-VISIBLE); j<=z+VISIBLE; j++){
-        const dist=Math.hypot(i+.5-x,j+.5-z);
-        if(dist>=VISIBLE) continue;
-        const key = i+','+j;
-        if(this.active.has(key)) {
-          const group=this.active.get(key);
-          addClose(key,i,j,group);
-          next.set(key,group);
-          continue;
+      this.active=next;
+      changed=true;
+    }
+    this.last={x,z};
+    for(let i=cx-REACH_CELLS;i<=cx+REACH_CELLS;i++) {
+      for(let j=cz-REACH_CELLS;j<=cz+REACH_CELLS;j++) {
+        const key=i+','+j;
+        for(const {root,k} of this.active.get(key)) {
+          if(root[3]!==undefined || (root[0]-x)**2+(root[2]-z)**2>REACH**2) continue;
+          if(!this.patches.has(key)) this.patches.set(key,[]);
+          root[3]=opening ? time-BLOOM_SECONDS : time;
+          this.patches.get(key)[k]=root[3];
+          changed=true;
         }
-        if(dist>REACH+1 && !this.patches.has(key)) continue;
-        const rand = random((Math.floor(hash(i*7907+j)*4294967296)^0x78d2ab46)>>>0);
-        const a = i+rand(), b = j+rand();
-        const d = Math.hypot(a-x,b-z);
-        const reach=REACH-.67*rand();
-        if(!this.patches.has(key)) {
-          if(d>reach) continue;
-          this.patches.set(key,opening ? -BLOOM_SECONDS : time);
-        }
-        const born=this.patches.get(key);
-        const flowers = [];
-        const kind = () => palette[Math.floor(rand()*palette.length)];
-        const variety = kind();
-        const size = 1+Math.floor(rand()*6);
-        for(let k=0;k<size;k++){
-          const angle = rand()*TAU, radius = Math.sqrt(rand())*.54;
-          const px = a+radius*Math.sin(angle), pz = b+radius*Math.cos(angle);
-          const type = rand()<.8 ? variety : kind();
-          const h = varieties[type][3]*(.73+.52*rand());
-          const r = varieties[type][2]*(.68+.52*rand());
-          flowers.push({type, root:[px,ground(px,pz)-.025,pz,born],
-            shape:[h,r,rand()*TAU,rand()]});
-        }
-        const group={flowers,close:false};
-        addClose(key,i,j,group);
-        next.set(key,group);
       }
     }
-    this.active = next;
-    return true;
+    return changed;
   }
 
   *nearby() {
-    for(const group of this.active.values()) yield* group.flowers;
+    for(const flowers of this.active.values()) {
+      for(const flower of flowers) if(flower.root[3]!==undefined) yield flower;
+    }
+  }
+}
+
+function tropicalBloom(type,width,grid,rand) {
+  const hibiscus = type<=9, orchid = type===12;
+  for(let k=0;k<5;k++) {
+    // Two broad upper petals and three narrower sepals on the orchid.
+    const a = orchid ? [Math.PI,1.78,-1.78,.75,-.75][k] : k*TAU/5;
+    const x=Math.cos(a), z=Math.sin(a);
+    const shade=.92+.12*rand();
+    grid(hibiscus?16:10,10,2,(u,v)=>{
+      const side=u*2-1;
+      if(!hibiscus) v=.5-.5*Math.cos(v*Math.PI);
+      const profile=Math.sin(Math.PI*v);
+      let w, l, h;
+      if(hibiscus) {
+        const fold = Math.sin(u*33+k*4+v*2)*.042+Math.sin(u*53+v*3)*.026;
+        w = width*side*(.06+.94*Math.sin(v*2.1))+.14*v*v;
+        l = .04+v*(1-.25*side*side+fold*.48);
+        h = .44*v-.36*v*v+.17*w+.15*w*w+v*v*fold;
+      } else if(orchid) {
+        const broad = k===1 || k===2;
+        w = side*width*(broad?1.28:.63)*Math.pow(profile,.62)*(.67+.7*v);
+        l = .026+v*(broad?.92:1);
+        h = .14*side*side*profile+.20*v+(broad?.13:-.09)*profile;
+      } else {
+        // Plumeria petals curl over one another like a pinwheel.
+        w = width*side*Math.sqrt(profile)*(.64+.75*v);
+        l = .028+.95*v;
+        h = .34*Math.sin(v*2.7)+w*.44-.14*v*v;
+        w += .29*v*v;
+      }
+      const br=.055+.17*profile;
+      return [[x*l-z*w,h,z*l+x*w],[x*br-z*w*.19,v*.74,z*br+x*w*.19],shade];
+    });
+  }
+  if(orchid) {
+    grid(10,8,3,(u,v)=>{
+      const side=u*2-1, w=side*(.12+.19*Math.sin(v*4)**2);
+      const h=.11+.19*v+.18*side*side*Math.sin(v*3.14);
+      return [[.62*v,h,w],[.1*v,.36*v,w*.3]];
+    });
+  }
+  if(hibiscus) {
+    grid(8,6,3,(u,v)=>{
+      const radius=.026+.066*(1-v)**16;
+      const x=radius*Math.cos(u*TAU), z=radius*Math.sin(u*TAU);
+      return [[x-.17*v*v,.83*v,z],[x,.36*v,z]];
+    });
+  }
+  // Rounded pollen tips on the projecting hibiscus column, or a recessed throat.
+  const count=hibiscus?27:1;
+  for(let i=0;i<count;i++){
+    const a=i*2.4;
+    const v=i<5 ? 1 : .60+rand()*.32;
+    const r=hibiscus ? .062+rand()*.05 : 0;
+    const size=hibiscus ? (i<5?.044:.030) : .125;
+    if(hibiscus) {
+      grid(1,1,3,(u,t)=>{
+        const w=(u-.5)*.014;
+        const x=r*t*Math.cos(a)-w*Math.sin(a);
+        const z=r*t*Math.sin(a)+w*Math.cos(a);
+        return [[x-.17*v*v,.83*v-.08*(1-t),z],[x*.42,.21*t,z*.42]];
+      });
+    }
+    grid(6,4,4,(u,t)=>{
+      const b=size*Math.sin(t*Math.PI);
+      const x=b*Math.cos(u*TAU)+r*Math.cos(a);
+      const y=size*Math.cos(t*Math.PI);
+      const z=b*Math.sin(u*TAU)+r*Math.sin(a);
+      return [[x-(hibiscus?.17*v*v:0),y+(hibiscus?.83*v:.09),z],[x*.42,y+.21,z*.42],hibiscus&&i<5?0:1];
+    });
   }
 }
 
@@ -123,12 +185,34 @@ function buildFlower(type) {
   });
   for(let i=0;i<5;i++){
     const a = i*2.4, x = Math.cos(a), z = Math.sin(a), base=.14+.142*i;
-    const length = .16-.017*i;
+    const length = (type>=8?.24:.16)-.017*i;
     grid(2,4,1,(u,v)=>{
-      const l = v*length, w = Math.sin(v*Math.PI)*(u-.5)*.043;
+      const l = v*length, w = Math.sin(v*Math.PI)*(u-.5)*(type>=8?.117:.043);
       return [[x*l+z*w,base+v*.19+Math.abs(w)*.82-v*v*.117,z*l-x*w]];
     });
   }
+  if(type>=8) tropicalBloom(type,width,grid,rand);
+  else wildflowerBloom(type,petals,width,grid,rand);
+  // Small pointed green sepals hold the bud before parting below the corolla.
+  for(let i=0;i<5;i++) {
+    const a = i*TAU/5;
+    grid(2,3,5,(u,v)=>{
+      const x = Math.cos(a), z = Math.sin(a);
+      const w = (u-.5)*.32*Math.sin(Math.PI*v);
+      const r = .075+.215*Math.sin(Math.PI*v);
+      return [[x*v*.42-z*w,-.15+v*.07,z*v*.42+x*w],[x*r-z*w,v*.73-.078,z*r+x*w]];
+    });
+  }
+  const geo = new THREE.InstancedBufferGeometry();
+  attribute(geo,'position',points,3);
+  attribute(geo,'aBud',bud,3);
+  attribute(geo,'aUv',uvs,4);
+  geo.setIndex(faces);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function wildflowerBloom(type,petals,width,grid,rand) {
   for(let k=0;k<petals;k++){
     const a = TAU*k/petals + (rand()-.5)*.108;
     const x = Math.cos(a), z = Math.sin(a), span = .92+rand()*.16;
@@ -163,23 +247,6 @@ function buildFlower(type) {
       return [p,p,.7+rand()*.45];
     });
   }
-  // Small pointed green sepals hold the bud before parting below the corolla.
-  for(let i=0;i<5;i++) {
-    const a = i*TAU/5;
-    grid(2,3,5,(u,v)=>{
-      const x = Math.cos(a), z = Math.sin(a);
-      const w = (u-.5)*.32*Math.sin(Math.PI*v);
-      const r = .075+.215*Math.sin(Math.PI*v);
-      return [[x*v*.42-z*w,-.15+v*.07,z*v*.42+x*w],[x*r-z*w,v*.73-.078,z*r+x*w]];
-    });
-  }
-  const geo = new THREE.InstancedBufferGeometry();
-  attribute(geo,'position',points,3);
-  attribute(geo,'aBud',bud,3);
-  attribute(geo,'aUv',uvs,4);
-  geo.setIndex(faces);
-  geo.computeVertexNormals();
-  return geo;
 }
 
 const vertex = `
@@ -198,12 +265,14 @@ void main() {
     gl_Position=vec4(2.,2.,2.,1.);
     return;
   }
-  float age = clamp((uTime-aRoot.w)/uSeconds,0.,1.);
+  float elapsed = uTime-aRoot.w;
+  float age = clamp(elapsed/uSeconds,0.,1.);
   float d = distance(cameraPosition.xz,aRoot.xz);
-  float growth = (.09+.91*smoothstep(0.,.57,age))*(1.-smoothstep(14.,16.45,d));
-  float opened = smoothstep(.32,1.,age);
+  // Keep stems and buds visible ahead of the walker independently of petal speed.
+  float growth = (.09+.91*smoothstep(0.,.405,elapsed))*(1.-smoothstep(14.,16.45,d));
+  float opened = .6*smoothstep(.03,.19,age)+.4*smoothstep(.13,1.,age);
   float h = aShape.x*growth;
-  float r = aShape.y*(.1+.9*smoothstep(.12,.61,age))*growth;
+  float r = aShape.y*(.1+.9*smoothstep(.06,.45,elapsed))*growth;
   float theta = aShape.z;
   vec2 axis = vec2(cos(theta),sin(theta));
   mat2 spin = mat2(axis,vec2(-axis.y,axis.x));
@@ -220,6 +289,9 @@ void main() {
   } else {
     vec3 local = mix(aBud,position,opened);
     float angle = .22+.85*aShape.w+.85*(1.-opened) + dot(wind,axis);
+    #if KIND >= 8 && KIND <= 11
+      angle -= .34*aShape.w*opened;
+    #endif
     float c = cos(angle), s = sin(angle);
     mat2 tilt = mat2(c,-s,s,c);
     local.xy = tilt*local.xy;
@@ -233,6 +305,9 @@ void main() {
   vec3 color;
   if(aUv.z<1.5 || aUv.z>4.5){
     color = mix(vec3(.083,.225,.041),vec3(.454,.615,.117),.32+abs(sun)*.63);
+    #if KIND >= 8
+      color *= vec3(.54,.97,1.37);
+    #endif
     color *= (.44+.56*f);
   } else if (aUv.z<2.5){
     vec3 pigment = uPigment;
@@ -244,6 +319,12 @@ void main() {
   } else {
     #if KIND == 0 || KIND == 4
       color = mix(vec3(.111,.041,.106),vec3(.282,.202,.139),aUv.y)*aUv.w;
+    #elif KIND == 8 || KIND == 9
+      color = aUv.z<3.5 ? mix(vec3(.68,.024,.065),vec3(1.,.4,.09),aUv.y)
+             : mix(vec3(.98,.083,.09),vec3(1.2,.85,.12),aUv.w)*(.72+.38*abs(sun));
+    #elif KIND == 12
+      color = aUv.z<3.5 ? mix(vec3(1.,.84,.84),vec3(.72,.025,.25),aUv.y)
+                        : vec3(1.,.83,.21)*(.78+.37*abs(sun));
     #else
       color = vec3(1.06,.48+.26*aUv.y,.033)*aUv.w;
     #endif
@@ -272,10 +353,23 @@ void main() {
     col += .085*pow(edge,5.) + .07*smoothstep(.92,1.,v);
     #if KIND == 0
       col = mix(vec3(.143,.031,.065),col,smoothstep(.0,.23,v+edge*.09));
+    #elif KIND == 8 || KIND == 9
+      col = mix(vec3(.46,.008,.115),col,smoothstep(.09,.47,v+.052*sin(veins)));
+      col += vec3(.12,.065,.037)*smoothstep(.45,1.,v);
+    #elif KIND == 10 || KIND == 11
+      col = mix(vec3(1.,.66,.035),col,smoothstep(.18,.65,v+edge*.13));
+      col += vec3(.066,.066,.076)*smoothstep(.24,.9,u);
+    #elif KIND == 12
+      col = mix(vec3(1.,.89,.94),col,smoothstep(.16,.83,v+edge*.39));
+      col *= 1.-.21*smoothstep(.68,.99,sin(veins))*sin(3.14*v);
     #endif
     col = mix(vec3(.28,.433,.066),col,smoothstep(.02,.23,vOpen+v*.08));
   } else if (vUv.z>2.5 && vUv.z<3.5) {
+    #if KIND == 12
+    col *= 1.-.38*smoothstep(.65,.98,sin(u*29.)*cos(v*36.));
+    #else
     col *= .86+.19*sin(u*123.+v*48.)*sin(v*27.-u*49.);
+    #endif
   } else if(vUv.z>.5 && vUv.z<1.5) {
     col += .091*(1.-smoothstep(0.,.06,abs(u-.5)));
   }
@@ -326,6 +420,7 @@ function flowerShadows() {
 export function flowers(scene) {
   const shadow = flowerShadows();
   const trail = new Trail();
+  const flutter = butterflies(scene,BLOOM_SECONDS);
   const layers = varieties.map((v,type)=>{
     const geo = buildFlower(type);
     const uniforms = {...shared,uSeconds:{value:BLOOM_SECONDS},uPigment:{value:new THREE.Vector3(...v[4])}};
@@ -337,6 +432,7 @@ export function flowers(scene) {
       shadow(layers,x,z,time);
       return;
     }
+    flutter(trail.nearby(),x,z,time);
     for(const layer of layers) layer.items.length = 0;
     for(const flower of trail.nearby()) layers[flower.type].items.push(flower);
     for(const {geo,obj,items} of layers) {

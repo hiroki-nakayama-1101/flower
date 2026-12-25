@@ -1,6 +1,7 @@
 import * as THREE from '../node_modules/three/build/three.module.js';
 
 export const TAU = 2 * Math.PI;
+export const STEP_METRES = .68;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export function random(seed) {
   return () => {
@@ -25,19 +26,52 @@ export function noise(x, y) {
        + y * (hash(a+1)*(1-x) + hash(a+8192)*x);
 }
 
+export const POND = {x:-5.45, z:-10.4, rx:4.7, rz:4.85, water:-.13};
+export const REFLECTION_LAYER = 1;
+
+// One irregular shoreline for walking, planting and rendering. The waterline is 1.
+export function pondRadius(x,z) {
+  const u = (x-POND.x)/POND.rx, v = (z-POND.z)/POND.rz;
+  if(Math.abs(u)>2.2 || Math.abs(v)>2.2) return 2;
+  return Math.hypot(u+.12*Math.sin(v*4+.6)+.05*Math.sin(v*9+1.8),
+                    v+.08*Math.sin(u*5-1.4)+.04*Math.sin(u*9));
+}
+
+// Project an attempted step back along the bank normal, preserving sideways movement.
+export function shoreStep(x,z) {
+  for(let i=0;i<3;i++){
+    const d = pondRadius(x,z);
+    if(d>=1.055) break;
+    const dx = (pondRadius(x+.01,z)-pondRadius(x-.01,z))/.02;
+    const dz = (pondRadius(x,z+.01)-pondRadius(x,z-.01))/.02;
+    const offset = (1.055-d)/Math.max(.001,dx*dx+dz*dz);
+    x += offset*dx;
+    z += offset*dz;
+  }
+  return [x,z];
+}
+
 // The camera, flowers, grass and terrain sample exactly the same rolling surface.
 export function ground(x, z) {
   const {sin, cos} = Math;
-  return 3.6*sin(.039*x+.023*z)*sin(.031*z-.014*x)
+  const h = 3.6*sin(.039*x+.023*z)*sin(.031*z-.014*x)
     + 2.3*sin(.058*x-.019*z)*sin(.045*x+.032*z)
     + 1.15*sin(.086*z+.7)*cos(.068*x-.04*z)
     + .34*sin(.16*z+.09*x)*cos(.13*x-.065*z)
     + .085*sin(.41*x+.24*z)*cos(.29*z);
+  const d = pondRadius(x,z);
+  if(d>=1.95) return h;
+  const bank = POND.water+clamp((d-1)*1.25,-.7,.145);
+  const t = clamp((d-1.12)/.83,0,1);
+  return bank+(h-bank)*t*t*(3-2*t);
 }
 
 export const shared = {
   uTime: {value: 0},
-  uSun: {value: new THREE.Vector3(-.66, .366, -.775).normalize()},
+  uSun: {value: new THREE.Vector3(-.54, .287, -.84).normalize()},
+  uPond: {value: new THREE.Vector4(POND.x,POND.z,POND.rx,POND.rz)},
+  uWater: {value: POND.water},
+  uReflect: {value:false},
   uNoise: {value: null},
   uShadow: {value: null},
   uBloomCenter: {value: new THREE.Vector2()},
@@ -59,17 +93,31 @@ shared.uNoise.value = map;
 export const common = `
 uniform float uTime;
 uniform vec3 uSun;
+uniform vec4 uPond;
+uniform float uWater;
 uniform sampler2D uNoise;
 uniform sampler2D uShadow;
 uniform vec2 uBloomCenter;
 uniform sampler2D uBloomShade;
-float ground(vec2 p) {
+float pondRadius(vec2 p) {
+  vec2 q = (p-uPond.xy)/uPond.zw;
+  if(any(greaterThan(abs(q),vec2(2.2)))) return 2.;
+  q += vec2(.12*sin(q.y*4.+.6)+.05*sin(q.y*9.+1.8),
+            .08*sin(q.x*5.-1.4)+.04*sin(q.x*9.));
+  return length(q);
+}
+float groundAt(vec2 p, float d) {
   float x = p.x, z = p.y;
-  return 3.6*sin(.039*x+.023*z)*sin(.031*z-.014*x)
+  float h = 3.6*sin(.039*x+.023*z)*sin(.031*z-.014*x)
     + 2.3*sin(.058*x-.019*z)*sin(.045*x+.032*z)
     + 1.15*sin(.086*z+.7)*cos(.068*x-.04*z)
     + .34*sin(.16*z+.09*x)*cos(.13*x-.065*z)
     + .085*sin(.41*x+.24*z)*cos(.29*z);
+  float bank = uWater+clamp((d-1.)*1.25,-.7,.145);
+  return mix(bank,h,smoothstep(1.12,1.95,d));
+}
+float ground(vec2 p) {
+  return groundAt(p,pondRadius(p));
 }
 float field(vec2 p) {
   return texture2D(uNoise, p/256.).r;

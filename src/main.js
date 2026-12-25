@@ -1,10 +1,12 @@
 import * as THREE from '../node_modules/three/build/three.module.js';
 import {shared} from './world.js';
 import {landscape} from './landscape.js';
+import {pond} from './pond.js';
 import {trees} from './trees.js';
 import {meadow} from './meadow.js';
 import {flowers} from './flowers.js';
 import {controls} from './controls.js';
+import {soundscape} from './sound.js';
 
 const canvas = document.getElementById('view');
 const status = document.getElementById('status');
@@ -12,11 +14,13 @@ const status = document.getElementById('status');
 function start(){
   const renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance',alpha:false});
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(62,1,.035,2300);
-  const move = controls(camera);
+  const camera = new THREE.PerspectiveCamera(68,1,.035,2300);
+  const sound = soundscape();
+  const move = controls(camera,sound);
   const small = matchMedia('(pointer: coarse)').matches;
   landscape(scene);
   trees(scene);
+  const reflect = pond(scene);
   const density = meadow(scene,small);
   const bloom = flowers(scene);
   let ratio=1;
@@ -38,12 +42,14 @@ function start(){
   });
   canvas.addEventListener('webglcontextrestored',()=>{status.hidden=true;});
   function tick(now){
-    const dt=last===null?0:Math.min((now-last)/1000,.25);
+    const dt=last===null?0:(now-last)/1000;
     last=now;
     time+=dt;
     shared.uTime.value=time;
-    move(dt);
+    const walked=move(Math.min(dt,.25));
+    sound.update(walked);
     bloom(camera.position.x,camera.position.z,time);
+    reflect(renderer,camera,time);
     renderer.render(scene,camera);
     if(!frames) status.hidden=true;
     if(frames===8)sampleTime=now;

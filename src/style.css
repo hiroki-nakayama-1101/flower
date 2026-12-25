@@ -40,7 +40,7 @@ button[aria-pressed=true] { color:#233d34; background:#fffef0; }
 @media(hover:hover) { button:hover {background:#ffffff59;} }
 svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 .feet { fill: currentColor; stroke:none; }
-[aria-pressed=false] :is(.pause,.shrink), [aria-pressed=true] :is(.feet,.expand), [hidden], .touch {display:none;}
+[aria-pressed=false] :is(.pause,.shrink,.mute), [aria-pressed=true] :is(.feet,.expand,.waves), [hidden], .touch {display:none;}
 #hint, #status {
   position:fixed; left:50%; transform:translateX(-50%); background:#101f18a1;
   border-color:#ffffff4d; padding:13px 23px; white-space:nowrap;

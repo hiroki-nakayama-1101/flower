@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#7fadc2">
   <title>花の原 — Meadow Walk</title>
-  <link rel="icon" type="image/svg+xml" href="./mark.svg">
+  <!-- The browser can request the tab icon again when audio starts offline. -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23356851'/%3E%3Cpath stroke='white' stroke-width='5' stroke-linecap='round' d='M16 5v22M5 16h22M8 8l16 16M8 24L24 8'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ffca53'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -24,6 +25,13 @@
           <path d="M4.5 16C2 9 4.8 6.5 6.9 6.6c2.6.1 3.3 4.4 2.2 9.4ZM4.9 18h4v1.3a2 2 0 0 1-4 0Z"/>
         </g></svg>
         <svg class="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg>
+      </button>
+      <button id="sound" title="消音（M）" aria-label="消音" aria-pressed="false">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+          <path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>
+          <path class="mute" d="m16 9 6 6m0-6-6 6"/>
+        </svg>
       </button>
       <button id="help" title="操作方法（?）" aria-label="操作方法">
         <svg viewBox="0 0 24 24"><path d="M7.4 8a4.6 4.6 0 1 1 7.1 3.9C13 12.8 12 13.2 12 15"/><circle cx="12" cy="19.4" r="1.2" fill="currentColor" stroke="none"/></svg>
@@ -48,13 +56,14 @@
       <h2 id="guide-title">草原の歩き方</h2>
       <button id="close" aria-label="閉じる"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>
-    <p>歩いた場所のまわりに、約5秒かけて花が咲く。ときどき立ち止まって、後ろも振り返ってみよう。</p>
+    <p>足元から半径1.5m以内で花が開き始め、6秒で満開になる。少し歩いて振り返ると、花のまわりを飛ぶ蝶も見える。音は最初の操作で始まる。</p>
     <dl class="desktop">
       <dt>歩く</dt><dd>W A S D　／　矢印キー</dd>
       <dt>見回す</dt><dd>ドラッグ　／　Q・E で左右</dd>
       <dt>自動で歩く・止まる</dt><dd>Space</dd>
       <dt>しゃがむ・立つ</dt><dd>C</dd>
       <dt>ズーム</dt><dd>マウスホイール</dd>
+      <dt>消音・解除</dt><dd>M</dd>
       <dt>全画面</dt><dd>F</dd>
       <dt>表示を隠す・戻す</dt><dd>H</dd>
     </dl>
@@ -62,6 +71,7 @@
       <dt>歩く</dt><dd>左下のスティック</dd>
       <dt>見回す</dt><dd>画面をスワイプ</dd>
       <dt>自動で歩く・止まる</dt><dd>右上の足あとボタン</dd>
+      <dt>消音・解除</dt><dd>右上のスピーカー</dd>
     </dl>
   </dialog>
   <div id="status" role="status">草原を描画中…</div>

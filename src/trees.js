@@ -1,5 +1,5 @@
 import * as THREE from '../node_modules/three/build/three.module.js';
-import { TAU, random, noise, mesh, attribute, shader, shared } from './world.js';
+import { TAU, random, noise, mesh, attribute, shader, shared, REFLECTION_LAYER } from './world.js';
 
 // Draw the tree crowns once, using branched silhouettes and lit clusters of leaves.
 function crownAtlas() {
@@ -216,5 +216,5 @@ export function trees(scene) {
       color *= 1.+.23*detail*(1.-smoothstep(7.,25.,distance(cameraPosition,vPos)));
       gl_FragColor = vec4(mist(color,vPos),1.);
     }
-  `,{uniforms:{...shared,uTree:{value:crownAtlas()}},side:THREE.DoubleSide}), 6);
+  `,{uniforms:{...shared,uTree:{value:crownAtlas()}},side:THREE.DoubleSide}), 6).layers.enable(REFLECTION_LAYER);
 }

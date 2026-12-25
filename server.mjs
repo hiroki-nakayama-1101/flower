@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 const files = new Map([
   ...['index.html', 'style.css', 'main.js', 'world.js', 'landscape.js', 'trees.js',
-      'meadow.js', 'flowers.js', 'controls.js', 'mark.svg'].map(name => ['/' + name, 'src/' + name]),
+      'meadow.js', 'flowers.js', 'butterflies.js', 'controls.js', 'pond.js', 'sound.js', 'mark.svg'].map(name => ['/' + name, 'src/' + name]),
   ...['three.module.js', 'three.core.js'].map(name => ['/node_modules/three/build/' + name, 'node_modules/three/build/' + name])
 ]);
 const types = {html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml'};
@@ -13,7 +13,7 @@ export function start(port = 4173) {
   const server = createServer(async (req, res) => {
     const path = req.url.split('?')[0];
     const file = files.get(path === '/' ? '/index.html' : path);
-    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     if (!file || !['GET', 'HEAD'].includes(req.method)) {

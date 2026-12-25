@@ -11,14 +11,15 @@ void main() {
   vec2 rel = mod(aPlant.xy-cameraPosition.xz+RADIUS,RADIUS*2.)-RADIUS;
   float d = length(rel);
   vec2 p = cameraPosition.xz+rel;
-  vec3 root = vec3(p.x,ground(p)-.018,p.y);
+  float bank = pondRadius(p);
+  vec3 root = vec3(p.x,groundAt(p,bank)-.018,p.y);
   vec4 clip = projectionMatrix*viewMatrix*vec4(root+vec3(0.,.25,0.),1.);
-  if(d>RADIUS || clip.w<-.6 || abs(clip.x)>clip.w+.95 || abs(clip.y)>clip.w+1.8) {
+  if(bank<=1.007 || d>RADIUS || clip.w<-.6 || abs(clip.x)>clip.w+.95 || abs(clip.y)>clip.w+1.8) {
     gl_Position = vec4(2.,2.,2.,1.);
     return;
   }
   float patchiness = .55+field(p*.31)*.69+field(p*1.8)*.28;
-  float h = aPlant.z*patchiness*(1.-smoothstep(RADIUS*.72,RADIUS,d));
+  float h = aPlant.z*patchiness*(1.-smoothstep(RADIUS*.72,RADIUS,d))*smoothstep(1.007,1.077,bank);
   float f = position.y;
   float wide = aPlant.w;
   #ifdef COARSE
@@ -120,7 +121,7 @@ function distantGrass(scene) {
       vec2 p = rel+cameraPosition.xz;
       vec2 side = normalize(vec2(-rel.y,rel.x));
       float fade = smoothstep(4.,7.,d)*(1.-smoothstep(31.,46.,d));
-      float h = aClump.z*fade*(.77+.38*field(p*.31));
+      float h = aClump.z*fade*(.77+.38*field(p*.31))*smoothstep(1.04,1.13,pondRadius(p));
       vec2 q = p + side*position.x*.63 + breeze(p)*position.y*h;
       vec3 pos = vec3(q.x,ground(q)-.051+h*position.y,q.y);
       vUv = vec2((position.x+.5+floor(4.*aClump.w))*.25,position.y);

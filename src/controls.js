@@ -1,12 +1,13 @@
-import {clamp,ground} from './world.js';
+import {clamp,ground,shoreStep,TAU,STEP_METRES} from './world.js';
 
-export function controls(camera) {
+export function controls(camera,sound) {
   const el = id => document.getElementById(id);
   const view = el('view'), guide = el('guide'), walk = el('walk'), full = el('full');
   const stick = el('stick');
   const keys = new Set();
-  let yaw=0, pitch=-.216, targetYaw=yaw, targetPitch=pitch;
-  let x=0, z=0, step=0, speed=0, eye=1.52, targetFov=62;
+  const baseFov=camera.fov;
+  let yaw=0, pitch=-.173, targetYaw=yaw, targetPitch=pitch;
+  let x=0, z=0, step=0, speed=0, eye=1.52, targetFov=baseFov;
   let auto=false, crouch=false, drag=null, joystick=null, stickX=0, stickY=0;
   const explored = () => document.body.classList.add('exploring');
 
@@ -39,7 +40,7 @@ export function controls(camera) {
     full.setAttribute('aria-pressed',String(Boolean(document.fullscreenElement)));
     full.title = document.fullscreenElement ? '全画面を終了（F）':'全画面（F）';
   });
-  for(const [id,action] of [['help',help],['close',help],['full',fullscreen],['walk',()=>setAuto(!auto)]]) {
+  for(const [id,action] of [['help',help],['close',help],['full',fullscreen],['sound',sound.toggle],['walk',()=>setAuto(!auto)]]) {
     el(id).addEventListener('click',()=>{ action(); if(!guide.open)view.focus(); });
   }
   guide.addEventListener('click',e=>{
@@ -64,6 +65,7 @@ export function controls(camera) {
     keys.add(code);
     if(code==='Space')setAuto(!auto);
     if(code==='KeyC')crouch = !crouch;
+    if(code==='KeyM')sound.toggle();
     if(code==='KeyF')fullscreen();
     if(code==='KeyH')document.body.classList.toggle('clean');
   });
@@ -76,7 +78,7 @@ export function controls(camera) {
   });
   view.addEventListener('pointermove',e=>{
     if(e.pointerId!==drag?.id)return;
-    const rad = 1.72/Math.min(innerWidth,innerHeight)*targetFov/62;
+    const rad = 1.72/Math.min(innerWidth,innerHeight)*targetFov/baseFov;
     targetYaw -= (e.clientX-drag.x)*rad;
     targetPitch = clamp(targetPitch-(e.clientY-drag.y)*rad,-1.49,1.31);
     drag.x=e.clientX;
@@ -120,18 +122,24 @@ export function controls(camera) {
     const forward = (auto?1:held('KeyW','ArrowUp'))-held('KeyS','ArrowDown')-stickY;
     const right = held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')+stickX;
     const strength = Math.hypot(forward,right);
-    const distance = dt*(crouch?.67:1.28)/Math.max(1,strength);
+    const stride = dt*(crouch?.67:1.28);
+    const distance = stride/Math.max(1,strength);
+    let walked=0;
     if(strength>.01) {
       explored();
-      x += distance*(right*Math.cos(yaw)-forward*Math.sin(yaw));
-      z -= distance*(forward*Math.cos(yaw)+right*Math.sin(yaw));
-      step += distance*strength*7.4;
+      const [nx,nz] = shoreStep(x+distance*(right*Math.cos(yaw)-forward*Math.sin(yaw)),
+                                z-distance*(forward*Math.cos(yaw)+right*Math.sin(yaw)));
+      walked = Math.hypot(nx-x,nz-z);
+      x=nx;
+      z=nz;
+      step += walked*TAU/STEP_METRES;
     }
-    speed += (Math.min(1,strength)-speed)*ease;
+    speed += ((stride ? Math.min(1,walked/stride) : 0)-speed)*ease;
     eye += ((crouch?.81:1.52)-eye)*(1-Math.exp(-dt*6));
     camera.position.set(x,ground(x,z)+eye+.023*speed*Math.sin(step),z);
     camera.rotation.set(pitch,yaw,.004*speed*Math.cos(step*.5),'YXZ');
     camera.fov += (targetFov-camera.fov)*ease;
     camera.updateProjectionMatrix();
+    return walked;
   };
 }
