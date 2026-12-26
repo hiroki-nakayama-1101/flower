@@ -137,7 +137,7 @@ test('loopback server returns only intended files and prohibits fetch connection
   assert.match(root.headers.get('content-security-policy'),/connect-src 'none'/);
   assert.match(await root.text(),/花の原/);
   for(const path of ['/main.js','/butterflies.js','/pond.js','/sound.js',
-                     '/node_modules/three/build/three.module.js','/node_modules/three/build/three.core.js']){
+                     '/vendor/three/three.module.js','/vendor/three/three.core.js']){
     assert.equal((await fetch(base+path,{method:'HEAD'})).status,200);
   }
   for(const path of ['/test/browser.mjs','/package.json','/node_modules/playwright-core/index.js','/server.mjs','/%2e%2e%2fpackage.json']){

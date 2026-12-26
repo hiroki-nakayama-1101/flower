@@ -1,4 +1,4 @@
-import * as THREE from '../node_modules/three/build/three.module.js';
+import * as THREE from '../vendor/three/three.module.js';
 import {TAU, random, noise, mesh, attribute, shader, shared, REFLECTION_LAYER} from './world.js';
 
 function surface(width,height) {

@@ -61,7 +61,11 @@ node test/browser.mjs
 
 | パッケージ | 用途 | ライセンス |
 | --- | --- | --- |
-| three 0.188.0 | 3D描画 | MIT。`node_modules/three/LICENSE` |
+| three 0.188.0 | 3D描画 | MIT。`vendor/three/LICENSE` |
 | playwright-core 1.66.1 | ブラウザテストのみ | Apache-2.0。`node_modules/playwright-core/LICENSE` |
 
 バージョンは `package-lock.json` で固定。導入済みの `node_modules` を保持していれば、起動やテストにインストール操作は不要。
+
+## GitHub Pagesでの公開
+
+リポジトリの Settings → Pages で、Source を「Deploy from a branch」、ブランチを `main`、フォルダを `/ (root)` に設定する。公開後は `https://<ユーザー名>.github.io/<リポジトリ名>/src/` で開ける。Three.jsは `vendor/three` に含まれ、CDNや公開時のパッケージインストールは不要。更新は `main` への反映後に公開される。

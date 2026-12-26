@@ -1,4 +1,4 @@
-import * as THREE from '../node_modules/three/build/three.module.js';
+import * as THREE from '../vendor/three/three.module.js';
 import {random, TAU, mesh, shader, attribute, shared} from './world.js';
 
 const vertex = `

@@ -1,4 +1,4 @@
-import * as THREE from '../node_modules/three/build/three.module.js';
+import * as THREE from '../vendor/three/three.module.js';
 import {TAU,POND,REFLECTION_LAYER,pondRadius,ground,attribute,random,mesh,shader,shared} from './world.js';
 
 // Sound and the expanding rings start at the same instant and point on the pond.

@@ -1,4 +1,4 @@
-import * as THREE from '../node_modules/three/build/three.module.js';
+import * as THREE from '../vendor/three/three.module.js';
 import {butterflies} from './butterflies.js';
 import {random, TAU, hash, ground, pondRadius, mesh, shader, attribute, clamp, shared} from './world.js';
 

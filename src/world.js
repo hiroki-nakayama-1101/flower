@@ -1,4 +1,4 @@
-import * as THREE from '../node_modules/three/build/three.module.js';
+import * as THREE from '../vendor/three/three.module.js';
 
 export const TAU = 2 * Math.PI;
 export const STEP_METRES = .68;

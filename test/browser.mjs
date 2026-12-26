@@ -77,7 +77,7 @@ async function openPage(touch=false) {
   assert.ok(nav.y<60 && page.viewportSize().width-nav.x-nav.width<60,'controls stay at the top right');
   // Inspect the real camera on each rendered frame without adding debug hooks to the app.
   await page.evaluate(async()=>{
-    const {PerspectiveCamera}=await import('/node_modules/three/build/three.module.js');
+    const {PerspectiveCamera}=await import('/vendor/three/three.module.js');
     const {shared}=await import('/world.js');
     const update=PerspectiveCamera.prototype.updateProjectionMatrix;
     PerspectiveCamera.prototype.updateProjectionMatrix=function(){
