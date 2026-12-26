@@ -140,6 +140,5 @@ export function controls(camera,sound) {
     camera.rotation.set(pitch,yaw,.004*speed*Math.cos(step*.5),'YXZ');
     camera.fov += (targetFov-camera.fov)*ease;
     camera.updateProjectionMatrix();
-    return walked;
   };
 }

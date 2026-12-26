@@ -2,8 +2,8 @@ import * as THREE from '../node_modules/three/build/three.module.js';
 import {butterflies} from './butterflies.js';
 import {random, TAU, hash, ground, pondRadius, mesh, shader, attribute, clamp, shared} from './world.js';
 
-export const BLOOM_SECONDS = 20;
-export const REACH = 4;
+export const BLOOM_SECONDS = 15;
+export const REACH = 3;
 const REACH_CELLS = Math.ceil(REACH);
 const VISIBLE = 17;
 const varieties = [

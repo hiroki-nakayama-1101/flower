@@ -47,10 +47,9 @@ function start(){
     last=now;
     time+=dt;
     shared.uTime.value=time;
-    const stepTime=Math.min(dt,.25);
-    const walked=move(stepTime);
+    move(Math.min(dt,.25));
     const drop=drops(time);
-    sound.update(walked,camera,stepTime,drop);
+    sound.update(camera,drop);
     bloom(camera.position.x,camera.position.z,time);
     reflect(renderer,camera,time,drop);
     renderer.render(scene,camera);

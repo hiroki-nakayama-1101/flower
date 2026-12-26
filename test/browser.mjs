@@ -31,7 +31,7 @@ async function openPage(touch=false) {
   page.on('console',msg=>{
     if(msg.type()==='error') errors.push(msg.location().url+' '+msg.text());
   });
-  // Footfalls are mono before panning. Water has a separate arrival time per ear.
+  // Only pond splashes should play from buffers, with a separate channel per ear.
   await page.addInitScript(()=>{
     const probe=window.probe={loops:0,steps:0,drops:[],chirps:[],peak:0};
     const start=AudioBufferSourceNode.prototype.start;
@@ -72,6 +72,9 @@ async function openPage(touch=false) {
   });
   await page.goto(base);
   await page.locator('#status').waitFor({state:'hidden',timeout:20000});
+  assert.equal(await page.locator('header h1, header img, .brand').count(),0,'no title or logo over the meadow');
+  const nav=await page.locator('nav').boundingBox();
+  assert.ok(nav.y<60 && page.viewportSize().width-nav.x-nav.width<60,'controls stay at the top right');
   // Inspect the real camera on each rendered frame without adding debug hooks to the app.
   await page.evaluate(async()=>{
     const {PerspectiveCamera}=await import('/node_modules/three/build/three.module.js');
@@ -116,7 +119,10 @@ async function desktop() {
     const level=probe.level();
     return probe.peak>.001 && probe.ctx.currentTime>probe.chirps.at(-1)+1 && level===0;
   });
-  const {loops,chirps,peak}=await p.evaluate(()=>({loops:probe.loops,chirps:probe.chirps,peak:probe.peak}));
+  // Slow rendering can let another phrase start while capturing the sun.
+  const {loops,chirps,peak}=await p.evaluate(()=>({
+    loops:probe.loops,chirps:probe.chirps.filter(at=>at-probe.chirps[0]<1),peak:probe.peak
+  }));
   assert.equal(loops,0,'no continuous wind or grass noise');
   assert.ok(chirps.length>=1 && chirps.length<=3);
   assert.ok(peak<=.0081,'bird calls stay quiet');
@@ -135,15 +141,13 @@ async function desktop() {
   await p.keyboard.up('w');
   const stopped=await frame();
   assert.ok(Math.abs(stopped.x)<.01);
-  const steps=await p.evaluate(()=>probe.steps);
-  assert.ok(steps>=11 && steps<=14,'footfalls follow distance');
+  assert.equal(await p.evaluate(()=>probe.steps),0,'walking produces no footsteps');
   await p.waitForFunction(t=>window.frame.time>=t,stopped.time+BLOOM_SECONDS);
   await p.waitForFunction(()=>probe.drops.length>0);
   const drops=await p.evaluate(()=>probe.drops);
   assert.ok(drops.every(([left,right])=>left>right && right>0),'pond is audible to the left of the path');
   console.log('Pond splashes',drops.length);
   assert.equal((await frame()).z,stopped.z);
-  assert.equal(await p.evaluate(()=>probe.steps),steps);
   await p.keyboard.press('m');
   await p.waitForFunction(()=>probe.ctx.state==='suspended');
   assert.equal(await p.locator('#sound').getAttribute('aria-pressed'),'true');
@@ -184,6 +188,7 @@ async function desktop() {
   await p.locator('#walk').click();
   await p.waitForFunction(()=>window.frame.x>.8);
   await p.locator('#walk').click();
+  assert.equal(await p.evaluate(()=>probe.steps),0,'automatic walking produces no footsteps');
   assert.equal(await p.locator('#walk').getAttribute('aria-pressed'),'false');
   if(await p.locator('#full').isVisible()){
     await p.locator('#full').click();
@@ -195,7 +200,7 @@ async function desktop() {
   const gap=await p.evaluate(n=>probe.chirps[n]-probe.chirps[0],chirps.length);
   assert.ok(gap>=9 && gap<18,'allow one frame of scheduling delay between bird calls');
   await p.close();
-  console.log('Desktop walking, birds, footsteps, mute, camera, controls and offline rendering passed');
+  console.log('Silent walking, birds, mute, camera, controls and offline rendering passed');
 }
 
 async function mobile(){
@@ -212,7 +217,8 @@ async function mobile(){
   await touch('touchMove',[move,{id:1,x:189,y:442}]);
   await p.waitForFunction(()=>window.frame.yaw>.24);
   await touch('touchEnd',[]);
-  await p.waitForFunction(()=>probe.ctx?.state==='running' && probe.steps>0);
+  await p.waitForFunction(()=>probe.ctx?.state==='running');
+  assert.equal(await p.evaluate(()=>probe.steps),0,'joystick walking produces no footsteps');
   await p.waitForTimeout(250);
   const x=await p.evaluate(()=>window.frame.x);
   await p.waitForTimeout(250);

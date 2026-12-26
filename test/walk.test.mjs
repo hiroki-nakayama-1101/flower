@@ -7,17 +7,17 @@ import {Trail, bloomAt, BLOOM_SECONDS, REACH} from '../src/flowers.js';
 import {ground, POND, pondRadius, shoreStep} from '../src/world.js';
 import {start} from '../server.mjs';
 
-test('only roots within 4 metres bloom, reaching full size in twenty seconds',()=>{
+test('only roots within 3 metres bloom, reaching full size in 15 seconds',()=>{
   const trail = new Trail();
   assert.ok(trail.update(0,0,0));
   const start = [...trail.nearby()];
   assert.ok(start.length>15);
-  assert.equal(REACH,4);
+  assert.equal(REACH,3);
   assert.ok(start.some(({root:[,,z]})=>z < -REACH+.5));
   assert.ok(start.every(({root:[x,,z,t]})=>Math.hypot(x,z)<=REACH && bloomAt(-t)===1));
   assert.equal(trail.update(0,0,1),false);
-  assert.equal(BLOOM_SECONDS,20);
-  assert.deepEqual([-1,0,5,10,15,20,25].map(bloomAt),[0,0,.25,.5,.75,1,1]);
+  assert.equal(BLOOM_SECONDS,15);
+  assert.deepEqual([-1,0,3.75,7.5,11.25,15,16].map(bloomAt),[0,0,.25,.5,.75,1,1]);
 
   const fresh=[];
   for(let j=1;j<=100;j++){

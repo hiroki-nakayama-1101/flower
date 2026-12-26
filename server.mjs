@@ -4,10 +4,10 @@ import { pathToFileURL } from 'node:url';
 
 const files = new Map([
   ...['index.html', 'style.css', 'main.js', 'world.js', 'landscape.js', 'trees.js',
-      'meadow.js', 'flowers.js', 'butterflies.js', 'controls.js', 'pond.js', 'sound.js', 'mark.svg'].map(name => ['/' + name, 'src/' + name]),
+      'meadow.js', 'flowers.js', 'butterflies.js', 'controls.js', 'pond.js', 'sound.js'].map(name => ['/' + name, 'src/' + name]),
   ...['three.module.js', 'three.core.js'].map(name => ['/node_modules/three/build/' + name, 'node_modules/three/build/' + name])
 ]);
-const types = {html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml'};
+const types = {html: 'text/html', js: 'text/javascript', css: 'text/css'};
 
 export function start(port = 4173) {
   const server = createServer(async (req, res) => {

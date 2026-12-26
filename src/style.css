@@ -16,16 +16,9 @@ body {
   pointer-events:none; background: linear-gradient(#08283930,transparent 21%,transparent 77%,#0b1b123d);
 }
 header {
-  position: fixed; inset: max(env(safe-area-inset-top),var(--gutter)) var(--gutter) auto;
-  display:flex; align-items:center; justify-content:space-between; pointer-events: none;
+  position: fixed; top: max(env(safe-area-inset-top),var(--gutter)); right: var(--gutter);
 }
-.brand, nav, .dialog-head { display:flex; align-items:center; gap: 11px; }
-.brand { filter:drop-shadow(0 1px 5px #17374855); }
-.brand img { width: 44px; }
-h1,h2 { font-family: "Yu Mincho","Hiragino Mincho ProN","MS PMincho",serif; margin:0; font-weight: 500; }
-h1 { font-size: 28px; line-height:1.2; letter-spacing:.24em; }
-h1 span { display:block; font:500 9px/1.5 Arial,sans-serif; letter-spacing:.265em; margin-top:4px; }
-nav { pointer-events:auto; }
+nav, .dialog-head { display:flex; align-items:center; gap: 11px; }
 button, #hint, #status, #stick {
   background:var(--glass); color:inherit; border:var(--line); border-radius: 50px;
   backdrop-filter: blur(14px); box-shadow: 0 2px 14px #162b3810;
@@ -57,7 +50,6 @@ kbd { font:500 12px/22px Arial,sans-serif; text-align:center; width:24px; height
 #stick div {width:44px;height:44px;margin:29px;background:#ffffffa3;border:var(--line);border-radius:50%;}
 #shade, header, #hint, #stick {transition: opacity .6s;}
 .exploring #hint,.clean :is(#shade,header,#hint,#stick) { opacity:0; pointer-events:none; }
-.clean nav { pointer-events:none; }
 dialog {
   color:#fff; background:#162b24de; border:var(--line); border-radius:24px; padding:26px 30px;
   width:min(440px,92vw); backdrop-filter:blur(20px); box-shadow:0 12px 60px #142c1f45;
@@ -65,7 +57,10 @@ dialog {
 dialog::backdrop {background:#081d192e;}
 .dialog-head { justify-content:space-between; }
 .dialog-head button {width:36px;height:36px;}
-h2 { font-size:23px; letter-spacing:.12em; }
+h2 {
+  font-family: "Yu Mincho","Hiragino Mincho ProN","MS PMincho",serif; margin:0; font-weight: 500;
+  font-size:23px; letter-spacing:.12em;
+}
 dialog p { font-size:14px; line-height:1.9; color:#f1f3e7; }
 dl { font-size:14px; margin-bottom:0; }
 dl.desktop { display:grid; grid-template-columns:auto auto; }
@@ -78,10 +73,6 @@ dd { color:#edeed6; margin:0; text-align:right; }
   #hint {bottom:150px;}
 }
 @media(max-width:600px) {
-  .brand {gap:5px;}
-  .brand img {width:33px;}
-  h1 {font-size:21px;}
-  h1 span {font-size:7px;}
   button {width:38px;height:38px;}
   nav {gap:7px;}
   #hint {font-size:12px;padding:10px 14px;gap:6px;}
